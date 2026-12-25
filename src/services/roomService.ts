@@ -18,7 +18,7 @@ import type {
 import { generateCode, generateRoundData, normalizeCode } from '../utils/gameLogic';
 import { clockSync } from './clockSync';
 
-export const TOTAL_ROUNDS = 10;
+export const WIN_SCORE = 10;
 
 export async function createRoom(
   profile: PlayerProfile,
@@ -42,7 +42,7 @@ export async function createRoom(
     guestUid: null,
     status: 'waiting',
     mode,
-    totalRounds: TOTAL_ROUNDS,
+    targetScore: WIN_SCORE,
     currentRound: 0,
     createdAt: now,
     players: {
@@ -173,7 +173,7 @@ export async function submitRoundTap(params: {
   matchItemId: string;
   pool: GameItem[];
   priorityItemIds: string[];
-  totalRounds: number;
+  targetScore: number;
 }): Promise<{ wonRound: boolean; correct: boolean }> {
   const {
     roomId,
@@ -183,7 +183,7 @@ export async function submitRoundTap(params: {
     matchItemId,
     pool,
     priorityItemIds,
-    totalRounds,
+    targetScore,
   } = params;
 
   const now = clockSync.getSyncedNow();
@@ -221,13 +221,12 @@ export async function submitRoundTap(params: {
     return { wonRound: false, correct: true };
   }
 
-  // Winner atomically increments their score
+  // Winner atomically increments their score — match ends when someone reaches targetScore (搶 10)
   const scoreRef = ref(db, `rooms/${roomId}/players/${uid}/score`);
-  await runTransaction(scoreRef, (s: number | null) => (s ?? 0) + 1);
+  const scoreTx = await runTransaction(scoreRef, (s: number | null) => (s ?? 0) + 1);
+  const updatedScore = Number(scoreTx.snapshot.val() ?? 1);
 
-  // Schedule next round or finish match immediately after brief pop-highlight (620ms)
-  const nextIndex = roundIndex + 1;
-  if (nextIndex >= totalRounds) {
+  if (updatedScore >= targetScore) {
     window.setTimeout(() => {
       void update(ref(db, `rooms/${roomId}`), {
         status: 'finished',
@@ -236,6 +235,7 @@ export async function submitRoundTap(params: {
   } else {
     // Prepare next round immediately in RTDB after 520ms pop-highlight;
     // curtain closes (~350ms) and opens from center at revealAt!
+    const nextIndex = roundIndex + 1;
     window.setTimeout(() => {
       const syncedNow = clockSync.getSyncedNow();
       const nextRound = generateRoundData(

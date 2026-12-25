@@ -87,14 +87,27 @@ export async function lookupFriendByCode(codeRaw: string): Promise<{
 } | null> {
   const code = normalizeCode(codeRaw);
   if (code.length !== 6) return null;
-  const snap = await get(ref(db, `friendProfiles/${code}`));
-  if (!snap.exists()) return null;
-  const val = snap.val();
-  return {
-    friendCode: code,
-    nickname: val.nickname || `玩家 ${code}`,
-    online: Boolean(val.online),
-  };
+
+  // Guard RTDB get() with a 2.5s timeout so slow/reconnecting sockets never block adding friends
+  const timeoutPromise = new Promise<null>((resolve) =>
+    window.setTimeout(() => resolve(null), 2500)
+  );
+
+  try {
+    const snap = await Promise.race([
+      get(ref(db, `friendProfiles/${code}`)),
+      timeoutPromise,
+    ]);
+    if (!snap || !snap.exists()) return null;
+    const val = snap.val();
+    return {
+      friendCode: code,
+      nickname: val.nickname || `玩家 ${code}`,
+      online: Boolean(val.online),
+    };
+  } catch {
+    return null;
+  }
 }
 
 export function subscribeFriendOnlineMap(

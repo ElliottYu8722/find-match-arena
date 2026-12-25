@@ -135,7 +135,9 @@ export const CustomItemStudio: React.FC<CustomItemStudioProps> = ({
                 >
                   <Upload size={34} />
                   <strong>選擇圖片或去背 PNG 貼圖</strong>
-                  <span>支援自動去背、調整去背容差，並自動加入自訂對戰！</span>
+                  <span>
+                    會自動加入原有的 30 個內建物件一起玩，只需加 1 張就能立刻開自訂對戰！
+                  </span>
                 </button>
               ) : (
                 <div className="cutout-editor">
@@ -228,7 +230,7 @@ export const CustomItemStudio: React.FC<CustomItemStudioProps> = ({
               ) : (
                 <>
                   <p className="hint-text">
-                    在「自訂模式」建立房間或練習時，這些貼圖會自動優先出現並同步給對手！
+                    目前自訂模式物件庫：<strong>內建 30 種 + 自訂 {customItems.length} 種 = 共 {30 + customItems.length} 種</strong>，開房時會優先出現你的貼圖並同步給對手！
                   </p>
                   <div className="items-grid">
                     {customItems.map((ci) => (

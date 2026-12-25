@@ -54,22 +54,22 @@ export function layoutItemsInCircle(itemIds: string[]): PlacedItem[] {
   const count = itemIds.length;
   const baseRotation = Math.random() * Math.PI * 2;
 
-  // Build varied size tiers: 2 large, 4 medium, 4 small (shuffled across items)
+  // Build generous, playable varied size tiers: 2 large, 4 medium, 4 small (shuffled across items)
   const sizePool: number[] =
     count === 10
       ? shuffleArray([
-          0.265 + Math.random() * 0.03,
-          0.255 + Math.random() * 0.03,
-          0.20 + Math.random() * 0.028,
-          0.195 + Math.random() * 0.028,
-          0.19 + Math.random() * 0.025,
-          0.185 + Math.random() * 0.025,
-          0.135 + Math.random() * 0.022,
-          0.13 + Math.random() * 0.022,
-          0.125 + Math.random() * 0.02,
-          0.12 + Math.random() * 0.02,
+          0.295 + Math.random() * 0.028,
+          0.285 + Math.random() * 0.028,
+          0.23 + Math.random() * 0.024,
+          0.225 + Math.random() * 0.024,
+          0.22 + Math.random() * 0.022,
+          0.215 + Math.random() * 0.022,
+          0.165 + Math.random() * 0.02,
+          0.16 + Math.random() * 0.02,
+          0.155 + Math.random() * 0.02,
+          0.15 + Math.random() * 0.02,
         ])
-      : itemIds.map(() => 0.14 + Math.random() * 0.12);
+      : itemIds.map(() => 0.16 + Math.random() * 0.13);
 
   // Pair each item with its randomized size, then seed larger items toward inner/balanced slots
   const indexed = itemIds.map((id, idx) => ({
@@ -126,8 +126,8 @@ export function layoutItemsInCircle(itemIds: string[]): PlacedItem[] {
   }
 
   // Iterative collision-avoidance relaxation so big & small icons never overlap or clip
-  const minGap = 0.035;
-  for (let iter = 0; iter < 65; iter++) {
+  const minGap = 0.015;
+  for (let iter = 0; iter < 85; iter++) {
     for (let i = 0; i < points.length; i++) {
       for (let j = i + 1; j < points.length; j++) {
         const a = points[i];
@@ -146,9 +146,9 @@ export function layoutItemsInCircle(itemIds: string[]): PlacedItem[] {
           b.y += ny * push;
         }
       }
-      // Keep strictly within white circle boundary (radius = 1, margin 0.05)
+      // Keep strictly within white circle boundary (radius = 1, margin 0.03)
       const p = points[i];
-      const maxCenterDist = 0.95 - p.r;
+      const maxCenterDist = 0.97 - p.r;
       const centerDist = Math.hypot(p.x, p.y);
       if (centerDist > maxCenterDist && centerDist > 0) {
         const scale = maxCenterDist / centerDist;

@@ -72,7 +72,8 @@ export interface RoomState {
   guestUid?: string | null;
   status: 'waiting' | 'playing' | 'finished';
   mode: 'standard' | 'custom';
-  totalRounds: number;
+  /** First player to reach targetScore wins (搶 10 分) */
+  targetScore: number;
   currentRound: number;
   createdAt: number;
   players: Record<string, RoomPlayer>;

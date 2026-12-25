@@ -39,7 +39,7 @@ import {
   startMatch,
   submitRoundTap,
   subscribeRoom,
-  TOTAL_ROUNDS,
+  WIN_SCORE,
 } from './services/roomService';
 import { generateRoundData, normalizeCode } from './utils/gameLogic';
 import { CustomItemStudio } from './components/CustomItemStudio';
@@ -239,7 +239,7 @@ export function App() {
       matchItemId,
       pool: activePoolAndMap.pool,
       priorityItemIds: activePoolAndMap.priorityIds,
-      totalRounds: room.totalRounds,
+      targetScore: room.targetScore ?? WIN_SCORE,
     });
   };
 
@@ -271,7 +271,7 @@ export function App() {
       guestUid: null,
       status: 'playing',
       mode: gameMode,
-      totalRounds: TOTAL_ROUNDS,
+      targetScore: WIN_SCORE,
       currentRound: 0,
       createdAt: now,
       players: {
@@ -320,8 +320,9 @@ export function App() {
       };
     });
 
+    const nextScore = (soloRoom.players[profile.uid]?.score ?? 0) + 1;
     const nextIdx = roundIndex + 1;
-    if (nextIdx >= TOTAL_ROUNDS) {
+    if (nextScore >= (soloRoom.targetScore ?? WIN_SCORE)) {
       window.setTimeout(() => {
         setSoloRoom((prev) => (prev ? { ...prev, status: 'finished' } : prev));
       }, 620);
@@ -479,7 +480,7 @@ export function App() {
                 onClick={handleStartOnlineMatch}
               >
                 <Play size={18} />{' '}
-                {readyToStart ? '開始 10 題極速對決！' : '等待第 2 位玩家加入'}
+                {readyToStart ? '開始搶 10 極速對決！' : '等待第 2 位玩家加入'}
               </button>
             ) : (
               <div className="waiting-guest-note">已就緒！等待房主點擊開始...</div>
@@ -557,7 +558,7 @@ export function App() {
             </div>
             <div>
               <h1 className="brand-title">Find Match Arena</h1>
-              <p className="brand-sub">遠端即時同步 · 每局 10 題 · 19 選 1 相同物件</p>
+              <p className="brand-sub">遠端即時同步 · 搶 10 分制 · 19 選 1 相同物件</p>
             </div>
           </div>
 
@@ -630,7 +631,7 @@ export function App() {
           </div>
         </div>
 
-        {/* Mode Selector: Standard (30 built-in) vs Custom (built-in + custom cutout stickers) */}
+        {/* Mode Selector: Standard (30 built-in) vs Custom (built-in 30 + custom cutout stickers) */}
         <div className="mode-selector">
           <button
             type="button"
@@ -645,8 +646,8 @@ export function App() {
             className={`mode-btn ${gameMode === 'custom' ? 'active' : ''}`}
             onClick={() => setGameMode('custom')}
           >
-            <strong>自訂貼圖模式</strong>
-            <span>已新增 {customItems.length} 個去背貼圖</span>
+            <strong>+ 加入自訂貼圖</strong>
+            <span>內建 30 + 自訂 {customItems.length} 種</span>
           </button>
         </div>
 
@@ -700,7 +701,7 @@ export function App() {
               <Gamepad2 size={18} className="text-cyan" />
               <div>
                 <strong>單人極速練習</strong>
-                <span>10 題馬上試玩</span>
+                <span>搶 10 分馬上試玩</span>
               </div>
             </button>
           </div>

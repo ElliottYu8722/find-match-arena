@@ -217,7 +217,7 @@ export const GameView: React.FC<GameViewProps> = ({
         </button>
 
         <div className="hud-round-badge">
-          第 <strong>{Math.min(roundIndex + 1, room.totalRounds)}</strong> / {room.totalRounds} 題
+          搶 <strong>{room.targetScore ?? 10}</strong> 分 · 第 {roundIndex + 1} 題
         </div>
 
         <div
@@ -285,11 +285,11 @@ export const GameView: React.FC<GameViewProps> = ({
             </div>
             <h2>
               {isSolo
-                ? '10 題練習完成！'
+                ? `搶 ${room.targetScore ?? 10} 分練習完成！`
                 : myScore > oppScore
-                  ? '你獲勝了！'
+                  ? '你率先搶 10 獲勝！'
                   : myScore < oppScore
-                    ? '惜敗！下次再贏回來'
+                    ? '對手先達 10 分！下次贏回來'
                     : '平手！旗鼓相當'}
             </h2>
             <div className="result-scores">
@@ -299,15 +299,15 @@ export const GameView: React.FC<GameViewProps> = ({
               </div>
               <span className="result-vs">VS</span>
               <div className="result-score-box opp">
-                <span>{opponent?.nickname ?? (isSolo ? '練習目標' : '對手')}</span>
-                <strong>{isSolo ? room.totalRounds : oppScore}</strong>
+                <span>{opponent?.nickname ?? (isSolo ? '目標分數' : '對手')}</span>
+                <strong>{isSolo ? room.targetScore ?? 10 : oppScore}</strong>
               </div>
             </div>
 
             <div className="result-actions">
               {(isHost || isSolo) && (
                 <button type="button" className="btn-primary btn-full" onClick={onRematch}>
-                  <RotateCcw size={17} /> 再來一局（10 題）
+                  <RotateCcw size={17} /> 再來一局（搶 {room.targetScore ?? 10} 分）
                 </button>
               )}
               {!isHost && !isSolo && (

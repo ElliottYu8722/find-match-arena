@@ -91,10 +91,25 @@ export const FriendsBackupModal: React.FC<FriendsBackupModalProps> = ({
       setFriendCodeInput('');
       setStatusMsg({
         type: 'ok',
-        text: found ? `已加入好友「${nickname}」` : `已加入好友碼 ${code}（對方尚未上線）`,
+        text: found
+          ? `已成功加入好友「${nickname}」！`
+          : `已加入好友碼 ${code}（對方上線後會自動顯示暱稱）`,
       });
     } catch {
-      setStatusMsg({ type: 'err', text: '查詢好友失敗，請檢查網路' });
+      // Even if lookup throws unexpectedly, still add the friend locally
+      const next: PlayerProfile = {
+        ...profile,
+        friends: [
+          { friendCode: code, nickname: `好友 ${code}`, addedAt: Date.now() },
+          ...profile.friends,
+        ],
+      };
+      onUpdateProfile(next);
+      setFriendCodeInput('');
+      setStatusMsg({
+        type: 'ok',
+        text: `已加入好友碼 ${code}！`,
+      });
     } finally {
       setBusy(false);
     }
@@ -209,15 +224,22 @@ export const FriendsBackupModal: React.FC<FriendsBackupModalProps> = ({
                 <input
                   type="text"
                   className="text-input code-input"
-                  maxLength={6}
                   value={friendCodeInput}
-                  onChange={(e) => setFriendCodeInput(normalizeCode(e.target.value))}
+                  onChange={(e) =>
+                    setFriendCodeInput(normalizeCode(e.target.value).slice(0, 6))
+                  }
                   placeholder="輸入對方 6 碼好友碼"
                 />
                 <button type="submit" className="btn-primary" disabled={busy}>
                   <UserPlus size={16} /> 加入
                 </button>
               </form>
+
+              {statusMsg && (
+                <p className={statusMsg.type === 'ok' ? 'ok-text' : 'error-text'}>
+                  {statusMsg.text}
+                </p>
+              )}
 
               <div className="friends-list">
                 {profile.friends.length === 0 ? (
@@ -309,7 +331,7 @@ export const FriendsBackupModal: React.FC<FriendsBackupModalProps> = ({
             </div>
           )}
 
-          {statusMsg && (
+          {tab === 'backup' && statusMsg && (
             <p className={statusMsg.type === 'ok' ? 'ok-text' : 'error-text'}>
               {statusMsg.text}
             </p>
