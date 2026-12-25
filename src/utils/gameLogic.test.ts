@@ -40,12 +40,26 @@ describe('Find Match core game logic', () => {
     }
   });
 
-  it('places all 10 items inside each white circle without boundary clipping', () => {
-    const round = generateRoundData(BUILT_IN_ITEMS, 0, Date.now());
-    for (const circle of [round.topItems, round.bottomItems]) {
-      for (const item of circle) {
-        const distFromCenter = Math.hypot(item.x, item.y);
-        expect(distFromCenter + item.size).toBeLessThanOrEqual(1.0);
+  it('places all 10 items inside each white circle with varied big/small sizes and zero overlap', () => {
+    for (let trial = 0; trial < 30; trial++) {
+      const round = generateRoundData(BUILT_IN_ITEMS, trial, Date.now());
+      for (const circle of [round.topItems, round.bottomItems]) {
+        const sizes = circle.map((i) => i.size);
+        const maxSize = Math.max(...sizes);
+        const minSize = Math.min(...sizes);
+        expect(maxSize / minSize).toBeGreaterThanOrEqual(1.6);
+
+        for (let i = 0; i < circle.length; i++) {
+          const a = circle[i];
+          const distFromCenter = Math.hypot(a.x, a.y);
+          expect(distFromCenter + a.size).toBeLessThanOrEqual(1.0);
+
+          for (let j = i + 1; j < circle.length; j++) {
+            const b = circle[j];
+            const dist = Math.hypot(a.x - b.x, a.y - b.y);
+            expect(dist).toBeGreaterThanOrEqual(a.size + b.size - 0.005);
+          }
+        }
       }
     }
   });

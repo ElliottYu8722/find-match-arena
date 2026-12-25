@@ -46,57 +46,88 @@ export function shuffleArray<T>(items: T[]): T[] {
 }
 
 /**
- * Places 10 items inside a unit circle (radius = 1) with guaranteed non-overlapping
- * spacing so every icon is crisp, clearly tappable, and stays well within the white disc.
- * Uses a jittered 2-ring + center template (3 inner + 7 outer) with relaxation.
+ * Places 10 items inside a unit circle (radius = 1) with dramatic random size
+ * variation (large, medium, small — classic Spot It / Dobble feel) while
+ * guaranteeing zero overlap and staying cleanly inside the white disc.
  */
 export function layoutItemsInCircle(itemIds: string[]): PlacedItem[] {
   const count = itemIds.length;
   const baseRotation = Math.random() * Math.PI * 2;
-  const points: Array<{ x: number; y: number; r: number }> = [];
+
+  // Build varied size tiers: 2 large, 4 medium, 4 small (shuffled across items)
+  const sizePool: number[] =
+    count === 10
+      ? shuffleArray([
+          0.265 + Math.random() * 0.03,
+          0.255 + Math.random() * 0.03,
+          0.20 + Math.random() * 0.028,
+          0.195 + Math.random() * 0.028,
+          0.19 + Math.random() * 0.025,
+          0.185 + Math.random() * 0.025,
+          0.135 + Math.random() * 0.022,
+          0.13 + Math.random() * 0.022,
+          0.125 + Math.random() * 0.02,
+          0.12 + Math.random() * 0.02,
+        ])
+      : itemIds.map(() => 0.14 + Math.random() * 0.12);
+
+  // Pair each item with its randomized size, then seed larger items toward inner/balanced slots
+  const indexed = itemIds.map((id, idx) => ({
+    id,
+    r: sizePool[idx],
+  }));
+
+  // Sort copy by radius descending for clean initial placement (avoids tangling)
+  const sortedBySize = [...indexed].sort((a, b) => b.r - a.r);
+  const points: Array<{ id: string; x: number; y: number; r: number }> = [];
 
   if (count === 10) {
-    // 3 inner items + 7 outer items gives optimal packing density inside a circle
+    // Inner 3 slots (holds 2 largest + 1 medium/small) and outer 7 slots
     const innerRingAngle = baseRotation;
     const outerRingAngle = baseRotation + Math.PI / 7;
 
     for (let i = 0; i < 3; i++) {
-      const angle = innerRingAngle + (i * Math.PI * 2) / 3 + (Math.random() - 0.5) * 0.22;
-      const dist = 0.27 + (Math.random() - 0.5) * 0.04;
-      const r = 0.195 + Math.random() * 0.03; // diameter fraction
+      const item = sortedBySize[i];
+      const angle = innerRingAngle + (i * Math.PI * 2) / 3 + (Math.random() - 0.5) * 0.28;
+      const dist = 0.28 + (Math.random() - 0.5) * 0.06;
       points.push({
+        id: item.id,
         x: Math.cos(angle) * dist,
         y: Math.sin(angle) * dist,
-        r,
+        r: item.r,
       });
     }
 
+    // Shuffle the remaining 7 so medium & small icons mix naturally around the outer ring
+    const outerItems = shuffleArray(sortedBySize.slice(3));
     for (let i = 0; i < 7; i++) {
-      const angle = outerRingAngle + (i * Math.PI * 2) / 7 + (Math.random() - 0.5) * 0.14;
-      const dist = 0.68 + (Math.random() - 0.5) * 0.04;
-      const r = 0.185 + Math.random() * 0.032;
+      const item = outerItems[i];
+      const angle = outerRingAngle + (i * Math.PI * 2) / 7 + (Math.random() - 0.5) * 0.18;
+      const dist = Math.min(0.72, 0.9 - item.r - 0.03) + (Math.random() - 0.5) * 0.05;
       points.push({
+        id: item.id,
         x: Math.cos(angle) * dist,
         y: Math.sin(angle) * dist,
-        r,
+        r: item.r,
       });
     }
   } else {
-    // General fallback for any count
     for (let i = 0; i < count; i++) {
+      const item = sortedBySize[i];
       const angle = baseRotation + (i * Math.PI * 2) / count;
       const dist = count <= 1 ? 0 : 0.55;
       points.push({
+        id: item.id,
         x: Math.cos(angle) * dist,
         y: Math.sin(angle) * dist,
-        r: 0.2,
+        r: item.r,
       });
     }
   }
 
-  // Iterative collision-avoidance relaxation so circles never overlap or clip edge
-  const minGap = 0.045;
-  for (let iter = 0; iter < 24; iter++) {
+  // Iterative collision-avoidance relaxation so big & small icons never overlap or clip
+  const minGap = 0.035;
+  for (let iter = 0; iter < 65; iter++) {
     for (let i = 0; i < points.length; i++) {
       for (let j = i + 1; j < points.length; j++) {
         const a = points[i];
@@ -104,10 +135,9 @@ export function layoutItemsInCircle(itemIds: string[]): PlacedItem[] {
         const dx = b.x - a.x;
         const dy = b.y - a.y;
         const dist = Math.hypot(dx, dy) || 0.0001;
-        // Since r is diameter fraction of full circle, radius in [-1, 1] space is r
         const minDist = a.r + b.r + minGap;
         if (dist < minDist) {
-          const push = (minDist - dist) * 0.5;
+          const push = (minDist - dist) * 0.52;
           const nx = dx / dist;
           const ny = dy / dist;
           a.x -= nx * push;
@@ -116,9 +146,9 @@ export function layoutItemsInCircle(itemIds: string[]): PlacedItem[] {
           b.y += ny * push;
         }
       }
-      // Keep within white circle boundary (radius = 1, leave margin 0.06)
+      // Keep strictly within white circle boundary (radius = 1, margin 0.05)
       const p = points[i];
-      const maxCenterDist = 0.94 - p.r;
+      const maxCenterDist = 0.95 - p.r;
       const centerDist = Math.hypot(p.x, p.y);
       if (centerDist > maxCenterDist && centerDist > 0) {
         const scale = maxCenterDist / centerDist;
@@ -128,12 +158,12 @@ export function layoutItemsInCircle(itemIds: string[]): PlacedItem[] {
     }
   }
 
-  return itemIds.map((itemId, idx) => ({
-    itemId,
-    x: Number(points[idx].x.toFixed(4)),
-    y: Number(points[idx].y.toFixed(4)),
-    size: Number(points[idx].r.toFixed(4)),
-    rotation: Math.round((Math.random() - 0.5) * 56),
+  return points.map((p) => ({
+    itemId: p.id,
+    x: Number(p.x.toFixed(4)),
+    y: Number(p.y.toFixed(4)),
+    size: Number(p.r.toFixed(4)),
+    rotation: Math.round((Math.random() - 0.5) * 70),
   }));
 }
 
