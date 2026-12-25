@@ -1,0 +1,34 @@
+{
+  "rules": {
+    "rooms": {
+      "$roomId": {
+        ".read": true,
+        ".write": true
+      }
+    },
+    "friendProfiles": {
+      "$friendCode": {
+        ".read": true,
+        ".write": true
+      }
+    },
+    "backups": {
+      "$backupCode": {
+        ".read": true,
+        ".write": true
+      }
+    },
+    "ping": {
+      "$sessionId": {
+        ".read": true,
+        ".write": true
+      }
+    },
+    "invites": {
+      "$friendCode": {
+        ".read": true,
+        ".write": true
+      }
+    }
+  }
+}
