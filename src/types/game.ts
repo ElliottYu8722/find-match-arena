@@ -71,6 +71,8 @@ export interface RoomState {
   hostUid: string;
   guestUid?: string | null;
   status: 'waiting' | 'playing' | 'finished';
+  endedReason?: 'score' | 'opponent_left' | null;
+  leftByUid?: string | null;
   mode: 'standard' | 'custom';
   /** First player to reach targetScore wins (搶 10 分) */
   targetScore: number;

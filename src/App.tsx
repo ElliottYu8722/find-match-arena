@@ -36,6 +36,8 @@ import {
 import {
   createRoom,
   joinRoom,
+  leaveRoom,
+  markOpponentDisconnected,
   startMatch,
   submitRoundTap,
   subscribeRoom,
@@ -126,6 +128,16 @@ export function App() {
       setRoom(nextRoom);
     });
   }, [activeRoomId]);
+
+  // Notify Firebase if player closes tab/browser mid-match
+  useEffect(() => {
+    if (!activeRoomId) return;
+    const handlePageHide = () => {
+      void leaveRoom(activeRoomId, profile.uid);
+    };
+    window.addEventListener('pagehide', handlePageHide);
+    return () => window.removeEventListener('pagehide', handlePageHide);
+  }, [activeRoomId, profile.uid]);
 
   // Combine 30 built-in items + room/local custom items into active lookup map
   const activePoolAndMap = useMemo(() => {
@@ -229,12 +241,23 @@ export function App() {
     }
   };
 
+  const handleLeaveOnlineRoom = async () => {
+    const leavingId = activeRoomId;
+    setActiveRoomId(null);
+    setRoom(null);
+    if (leavingId) {
+      await leaveRoom(leavingId, profile.uid);
+    }
+  };
+
   const handleOnlineTap = (roundIndex: number, itemId: string, matchItemId: string) => {
     if (!activeRoomId || !room) return;
+    const opp = Object.values(room.players || {}).find((p) => p.uid !== profile.uid);
     void submitRoundTap({
       roomId: activeRoomId,
       roundIndex,
       uid: profile.uid,
+      opponentUid: opp?.uid ?? null,
       itemId,
       matchItemId,
       pool: activePoolAndMap.pool,
@@ -268,7 +291,7 @@ export function App() {
     setSoloRoom({
       roomId: 'SOLO',
       hostUid: profile.uid,
-      guestUid: null,
+      guestUid: 'BOT_PENALTY',
       status: 'playing',
       mode: gameMode,
       targetScore: WIN_SCORE,
@@ -284,6 +307,15 @@ export function App() {
           connected: true,
           lastSeen: now,
         },
+        BOT_PENALTY: {
+          uid: 'BOT_PENALTY',
+          nickname: '失誤分',
+          friendCode: 'BOT000',
+          score: 0,
+          ready: true,
+          connected: true,
+          lastSeen: now,
+        },
       },
       customItems: gameMode === 'custom' ? customMap : undefined,
       rounds: { '0': firstRound },
@@ -292,7 +324,29 @@ export function App() {
 
   const handleSoloTap = (roundIndex: number, itemId: string, matchItemId: string) => {
     if (!soloRoom) return;
-    if (itemId !== matchItemId) return;
+    const target = soloRoom.targetScore ?? WIN_SCORE;
+
+    // Wrong tap in solo practice awards +1 to opponent/penalty score!
+    if (itemId !== matchItemId) {
+      setSoloRoom((prev) => {
+        if (!prev || prev.status !== 'playing') return prev;
+        const bot = prev.players['BOT_PENALTY'];
+        const nextBotScore = (bot?.score ?? 0) + 1;
+        return {
+          ...prev,
+          status: nextBotScore >= target ? 'finished' : prev.status,
+          players: {
+            ...prev.players,
+            BOT_PENALTY: {
+              ...bot,
+              score: nextBotScore,
+            },
+          },
+        };
+      });
+      return;
+    }
+
     const now = clockSync.getSyncedNow();
 
     setSoloRoom((prev) => {
@@ -353,7 +407,7 @@ export function App() {
 
   const handleInviteFriend = async (friendCode: string) => {
     let targetRoomId = activeRoomId;
-    if (!targetRoomId) {
+    if (!targetRoomId || room?.status === 'finished') {
       targetRoomId = await createRoom(profile, gameMode, customItems);
       setActiveRoomId(targetRoomId);
     }
@@ -364,16 +418,48 @@ export function App() {
       mode: gameMode,
       createdAt: Date.now(),
     });
-    setFriendsModalTab(null);
   };
 
   const handleAcceptInvite = async () => {
     if (!incomingInvite) return;
     const targetRoom = incomingInvite.roomId;
+    const oldRoomId = activeRoomId;
     await clearIncomingInvite(profile.friendCode);
     setIncomingInvite(null);
+    setFriendsModalTab(null);
+    setShowStudio(false);
+    if (oldRoomId && oldRoomId !== targetRoom) {
+      await leaveRoom(oldRoomId, profile.uid);
+    }
     await handleJoinRoom(targetRoom);
   };
+
+  const renderGlobalInviteToast = () =>
+    incomingInvite ? (
+      <div className="global-invite-overlay">
+        <div className="invite-banner">
+          <div>
+            <strong>{incomingInvite.fromNickname}</strong> 邀請你加入對戰房{' '}
+            <code>{incomingInvite.roomId}</code>
+          </div>
+          <div className="invite-banner-actions">
+            <button type="button" className="btn-primary btn-sm" onClick={handleAcceptInvite}>
+              立即加入
+            </button>
+            <button
+              type="button"
+              className="btn-ghost btn-sm"
+              onClick={() => {
+                void clearIncomingInvite(profile.friendCode);
+                setIncomingInvite(null);
+              }}
+            >
+              略過
+            </button>
+          </div>
+        </div>
+      </div>
+    ) : null;
 
   const handleInstallPwa = async () => {
     if (!installPrompt) return;
@@ -407,10 +493,14 @@ export function App() {
         clockMetrics={clockMetrics}
         isSolo={false}
         onTapItem={handleOnlineTap}
+        onOpponentDisconnected={(oppUid) => {
+          if (activeRoomId) {
+            void markOpponentDisconnected(activeRoomId, oppUid);
+          }
+        }}
         onRematch={handleStartOnlineMatch}
         onLeave={() => {
-          setActiveRoomId(null);
-          setRoom(null);
+          void handleLeaveOnlineRoom();
         }}
       />
     );
@@ -424,6 +514,7 @@ export function App() {
 
     return (
       <div className="lobby-shell">
+        {renderGlobalInviteToast()}
         <div className="lobby-card waiting-card">
           <div className="waiting-header">
             <span className="mode-pill">
@@ -498,8 +589,7 @@ export function App() {
               type="button"
               className="btn-ghost btn-full"
               onClick={() => {
-                setActiveRoomId(null);
-                setRoom(null);
+                void handleLeaveOnlineRoom();
               }}
             >
               離開房間
@@ -526,29 +616,7 @@ export function App() {
   // === MAIN LOBBY ===
   return (
     <div className="lobby-shell">
-      {incomingInvite && (
-        <div className="invite-banner">
-          <div>
-            <strong>{incomingInvite.fromNickname}</strong> 邀請你加入對戰房{' '}
-            <code>{incomingInvite.roomId}</code>
-          </div>
-          <div className="invite-banner-actions">
-            <button type="button" className="btn-primary btn-sm" onClick={handleAcceptInvite}>
-              立即加入
-            </button>
-            <button
-              type="button"
-              className="btn-ghost btn-sm"
-              onClick={() => {
-                void clearIncomingInvite(profile.friendCode);
-                setIncomingInvite(null);
-              }}
-            >
-              略過
-            </button>
-          </div>
-        </div>
-      )}
+      {renderGlobalInviteToast()}
 
       <div className="lobby-card">
         <header className="lobby-header">

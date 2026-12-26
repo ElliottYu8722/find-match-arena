@@ -41,6 +41,8 @@ export async function createRoom(
     hostUid: profile.uid,
     guestUid: null,
     status: 'waiting',
+    endedReason: null,
+    leftByUid: null,
     mode,
     targetScore: WIN_SCORE,
     currentRound: 0,
@@ -86,6 +88,9 @@ export async function joinRoom(
     throw new Error('找不到此房間，請確認房號');
   }
   const room = snap.val() as RoomState;
+  if (room.status === 'finished') {
+    throw new Error('此房間已結束，請重新建立或等待新邀請');
+  }
   const now = clockSync.getSyncedNow();
 
   if (room.hostUid !== profile.uid) {
@@ -147,6 +152,8 @@ export async function startMatch(
 
   const updates: Record<string, unknown> = {
     status: 'playing',
+    endedReason: null,
+    leftByUid: null,
     currentRound: 0,
     rounds: {
       '0': firstRound,
@@ -160,15 +167,75 @@ export async function startMatch(
   await update(ref(db, `rooms/${roomId}`), updates);
 }
 
+export async function leaveRoom(roomId: string, uid: string): Promise<void> {
+  try {
+    const roomRef = ref(db, `rooms/${roomId}`);
+    const snap = await get(roomRef);
+    if (!snap.exists()) return;
+    const room = snap.val() as RoomState;
+
+    if (room.status === 'playing') {
+      await update(roomRef, {
+        status: 'finished',
+        endedReason: 'opponent_left',
+        leftByUid: uid,
+        [`players/${uid}/connected`]: false,
+      });
+    } else if (room.status === 'waiting') {
+      if (room.hostUid === uid) {
+        await update(roomRef, {
+          status: 'finished',
+          endedReason: 'opponent_left',
+          leftByUid: uid,
+          [`players/${uid}/connected`]: false,
+        });
+      } else {
+        await update(roomRef, {
+          guestUid: null,
+          [`players/${uid}`]: null,
+        });
+      }
+    } else {
+      await update(roomRef, {
+        [`players/${uid}/connected`]: false,
+      });
+    }
+  } catch {
+    // Ignore network errors while exiting
+  }
+}
+
+export async function markOpponentDisconnected(
+  roomId: string,
+  disconnectedUid: string
+): Promise<void> {
+  try {
+    const roomRef = ref(db, `rooms/${roomId}`);
+    const snap = await get(roomRef);
+    if (!snap.exists()) return;
+    const room = snap.val() as RoomState;
+    if (room.status !== 'playing') return;
+    await update(roomRef, {
+      status: 'finished',
+      endedReason: 'opponent_left',
+      leftByUid: disconnectedUid,
+    });
+  } catch {
+    // Ignore
+  }
+}
+
 /**
  * Records a player's tap in real time so the opponent sees hit/miss immediately.
- * If correct, atomically claims the round via Firebase RTDB transaction,
- * awards +1 point, and prepares the next round with synchronized revealAt.
+ * - If WRONG: awards +1 point to the OPPONENT! If opponent reaches targetScore, ends the match!
+ * - If CORRECT: atomically claims the round via Firebase RTDB transaction,
+ *   awards +1 point to the tapper, and advances to next round (or finishes at targetScore).
  */
 export async function submitRoundTap(params: {
   roomId: string;
   roundIndex: number;
   uid: string;
+  opponentUid: string | null;
   itemId: string;
   matchItemId: string;
   pool: GameItem[];
@@ -179,6 +246,7 @@ export async function submitRoundTap(params: {
     roomId,
     roundIndex,
     uid,
+    opponentUid,
     itemId,
     matchItemId,
     pool,
@@ -198,6 +266,18 @@ export async function submitRoundTap(params: {
   });
 
   if (!isCorrect) {
+    // Wrong tap penalty: award +1 point to the opponent!
+    if (opponentUid) {
+      const oppScoreRef = ref(db, `rooms/${roomId}/players/${opponentUid}/score`);
+      const oppTx = await runTransaction(oppScoreRef, (s: number | null) => (s ?? 0) + 1);
+      const updatedOppScore = Number(oppTx.snapshot.val() ?? 1);
+      if (updatedOppScore >= targetScore) {
+        await update(ref(db, `rooms/${roomId}`), {
+          status: 'finished',
+          endedReason: 'score',
+        });
+      }
+    }
     return { wonRound: false, correct: false };
   }
 
@@ -230,6 +310,7 @@ export async function submitRoundTap(params: {
     window.setTimeout(() => {
       void update(ref(db, `rooms/${roomId}`), {
         status: 'finished',
+        endedReason: 'score',
       });
     }, 680);
   } else {

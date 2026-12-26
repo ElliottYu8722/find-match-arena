@@ -144,8 +144,13 @@ export async function sendRoomInvite(
   invite: RoomInvite
 ): Promise<void> {
   const clean = normalizeCode(targetFriendCode);
-  if (clean.length !== 6) return;
-  await set(ref(db, `invites/${clean}`), invite);
+  if (clean.length !== 6) {
+    throw new Error('無效的好友碼');
+  }
+  await set(ref(db, `invites/${clean}`), {
+    ...invite,
+    createdAt: Date.now(),
+  });
 }
 
 export function subscribeIncomingInvite(
@@ -159,8 +164,12 @@ export function subscribeIncomingInvite(
       return;
     }
     const val = snap.val() as RoomInvite;
-    // Ignore stale invites older than 10 minutes
-    if (Date.now() - val.createdAt > 10 * 60 * 1000) {
+    if (!val?.roomId) {
+      cb(null);
+      return;
+    }
+    // Generous 30-min window to tolerate minor device clock differences
+    if (typeof val.createdAt === 'number' && Math.abs(Date.now() - val.createdAt) > 30 * 60 * 1000) {
       cb(null);
       return;
     }

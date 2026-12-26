@@ -46,64 +46,58 @@ export function shuffleArray<T>(items: T[]): T[] {
 }
 
 /**
- * Places 10 items inside a unit circle (radius = 1) with dramatic random size
- * variation (large, medium, small — classic Spot It / Dobble feel) while
- * guaranteeing zero overlap and staying cleanly inside the white disc.
+ * Places 10 items inside a unit circle (radius = 1) modeled after classic Find Match:
+ * - 1 GIANT centerpiece icon near the center (0.34–0.38 of disc diameter)
+ * - 3 BIG icons (0.24–0.27), 3 MEDIUM (0.195–0.22), 3 SMALL (0.145–0.175)
+ * Guarantees zero overlap and stays cleanly inside the white disc.
  */
 export function layoutItemsInCircle(itemIds: string[]): PlacedItem[] {
   const count = itemIds.length;
   const baseRotation = Math.random() * Math.PI * 2;
 
-  // Build generous, playable varied size tiers: 2 large, 4 medium, 4 small (shuffled across items)
+  // 1 giant hero + 3 big + 3 medium + 3 small, shuffled across the 10 items
   const sizePool: number[] =
     count === 10
       ? shuffleArray([
-          0.295 + Math.random() * 0.028,
-          0.285 + Math.random() * 0.028,
-          0.23 + Math.random() * 0.024,
-          0.225 + Math.random() * 0.024,
-          0.22 + Math.random() * 0.022,
-          0.215 + Math.random() * 0.022,
-          0.165 + Math.random() * 0.02,
-          0.16 + Math.random() * 0.02,
-          0.155 + Math.random() * 0.02,
-          0.15 + Math.random() * 0.02,
+          0.345 + Math.random() * 0.032, // GIANT hero (matches screenshot centerpiece)
+          0.25 + Math.random() * 0.025,
+          0.24 + Math.random() * 0.025,
+          0.235 + Math.random() * 0.022,
+          0.205 + Math.random() * 0.02,
+          0.198 + Math.random() * 0.02,
+          0.19 + Math.random() * 0.02,
+          0.165 + Math.random() * 0.018,
+          0.155 + Math.random() * 0.018,
+          0.148 + Math.random() * 0.016,
         ])
-      : itemIds.map(() => 0.16 + Math.random() * 0.13);
+      : itemIds.map(() => 0.16 + Math.random() * 0.14);
 
-  // Pair each item with its randomized size, then seed larger items toward inner/balanced slots
   const indexed = itemIds.map((id, idx) => ({
     id,
     r: sizePool[idx],
   }));
 
-  // Sort copy by radius descending for clean initial placement (avoids tangling)
   const sortedBySize = [...indexed].sort((a, b) => b.r - a.r);
   const points: Array<{ id: string; x: number; y: number; r: number }> = [];
 
   if (count === 10) {
-    // Inner 3 slots (holds 2 largest + 1 medium/small) and outer 7 slots
-    const innerRingAngle = baseRotation;
-    const outerRingAngle = baseRotation + Math.PI / 7;
+    // Place the GIANT hero icon near the center (just like the reference screenshot)
+    const hero = sortedBySize[0];
+    const heroAngle = Math.random() * Math.PI * 2;
+    const heroDist = 0.04 + Math.random() * 0.08;
+    points.push({
+      id: hero.id,
+      x: Math.cos(heroAngle) * heroDist,
+      y: Math.sin(heroAngle) * heroDist,
+      r: hero.r,
+    });
 
-    for (let i = 0; i < 3; i++) {
-      const item = sortedBySize[i];
-      const angle = innerRingAngle + (i * Math.PI * 2) / 3 + (Math.random() - 0.5) * 0.28;
-      const dist = 0.28 + (Math.random() - 0.5) * 0.06;
-      points.push({
-        id: item.id,
-        x: Math.cos(angle) * dist,
-        y: Math.sin(angle) * dist,
-        r: item.r,
-      });
-    }
-
-    // Shuffle the remaining 7 so medium & small icons mix naturally around the outer ring
-    const outerItems = shuffleArray(sortedBySize.slice(3));
-    for (let i = 0; i < 7; i++) {
-      const item = outerItems[i];
-      const angle = outerRingAngle + (i * Math.PI * 2) / 7 + (Math.random() - 0.5) * 0.18;
-      const dist = Math.min(0.72, 0.9 - item.r - 0.03) + (Math.random() - 0.5) * 0.05;
+    // Ring the remaining 9 items around the giant hero, alternating big/medium/small
+    const others = shuffleArray(sortedBySize.slice(1));
+    for (let i = 0; i < 9; i++) {
+      const item = others[i];
+      const angle = baseRotation + (i * Math.PI * 2) / 9 + (Math.random() - 0.5) * 0.14;
+      const dist = Math.min(0.73, 0.94 - item.r) - Math.random() * 0.04;
       points.push({
         id: item.id,
         x: Math.cos(angle) * dist,
@@ -125,9 +119,9 @@ export function layoutItemsInCircle(itemIds: string[]): PlacedItem[] {
     }
   }
 
-  // Iterative collision-avoidance relaxation so big & small icons never overlap or clip
-  const minGap = 0.015;
-  for (let iter = 0; iter < 85; iter++) {
+  // Iterative collision-avoidance relaxation so giant/big/small icons never overlap or clip
+  const minGap = 0.014;
+  for (let iter = 0; iter < 95; iter++) {
     for (let i = 0; i < points.length; i++) {
       for (let j = i + 1; j < points.length; j++) {
         const a = points[i];
@@ -146,9 +140,8 @@ export function layoutItemsInCircle(itemIds: string[]): PlacedItem[] {
           b.y += ny * push;
         }
       }
-      // Keep strictly within white circle boundary (radius = 1, margin 0.03)
       const p = points[i];
-      const maxCenterDist = 0.97 - p.r;
+      const maxCenterDist = 0.975 - p.r;
       const centerDist = Math.hypot(p.x, p.y);
       if (centerDist > maxCenterDist && centerDist > 0) {
         const scale = maxCenterDist / centerDist;
@@ -163,7 +156,7 @@ export function layoutItemsInCircle(itemIds: string[]): PlacedItem[] {
     x: Number(p.x.toFixed(4)),
     y: Number(p.y.toFixed(4)),
     size: Number(p.r.toFixed(4)),
-    rotation: Math.round((Math.random() - 0.5) * 70),
+    rotation: Math.round((Math.random() - 0.5) * 76),
   }));
 }
 

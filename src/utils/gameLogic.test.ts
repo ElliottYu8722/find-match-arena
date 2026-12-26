@@ -47,9 +47,9 @@ describe('Find Match core game logic', () => {
         const sizes = circle.map((i) => i.size);
         const maxSize = Math.max(...sizes);
         const minSize = Math.min(...sizes);
-        expect(minSize).toBeGreaterThanOrEqual(0.145);
-        expect(maxSize).toBeGreaterThanOrEqual(0.28);
-        expect(maxSize / minSize).toBeGreaterThanOrEqual(1.55);
+        expect(minSize).toBeGreaterThanOrEqual(0.14);
+        expect(maxSize).toBeGreaterThanOrEqual(0.34);
+        expect(maxSize / minSize).toBeGreaterThanOrEqual(1.9);
 
         for (let i = 0; i < circle.length; i++) {
           const a = circle[i];

@@ -26,7 +26,7 @@ interface FriendsBackupModalProps {
   initialTab?: 'friends' | 'backup';
   onUpdateProfile: (profile: PlayerProfile) => void;
   onRestoreData: (profile: PlayerProfile, customItems: CustomItemPayload[]) => void;
-  onInviteFriend?: (friendCode: string) => void;
+  onInviteFriend?: (friendCode: string) => Promise<void> | void;
   onClose: () => void;
 }
 
@@ -48,6 +48,7 @@ export const FriendsBackupModal: React.FC<FriendsBackupModalProps> = ({
     null
   );
   const [busy, setBusy] = useState(false);
+  const [invitingCode, setInvitingCode] = useState<string | null>(null);
 
   const copyText = async (key: string, text: string) => {
     try {
@@ -265,9 +266,31 @@ export const FriendsBackupModal: React.FC<FriendsBackupModalProps> = ({
                             <button
                               type="button"
                               className="btn-chip btn-chip-accent"
-                              onClick={() => onInviteFriend(f.friendCode)}
+                              disabled={invitingCode === f.friendCode}
+                              onClick={async () => {
+                                setInvitingCode(f.friendCode);
+                                setStatusMsg(null);
+                                try {
+                                  await onInviteFriend(f.friendCode);
+                                  setStatusMsg({
+                                    type: 'ok',
+                                    text: `已發送對戰邀請給「${displayName}」！`,
+                                  });
+                                } catch (err) {
+                                  setStatusMsg({
+                                    type: 'err',
+                                    text:
+                                      err instanceof Error
+                                        ? err.message
+                                        : '發送邀請失敗，請重試',
+                                  });
+                                } finally {
+                                  setInvitingCode(null);
+                                }
+                              }}
                             >
-                              <Send size={13} /> 邀請
+                              <Send size={13} />{' '}
+                              {invitingCode === f.friendCode ? '發送中...' : '邀請'}
                             </button>
                           )}
                           <button

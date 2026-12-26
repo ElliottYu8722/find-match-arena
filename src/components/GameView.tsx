@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
-  LogOut,
   RotateCcw,
   Trophy,
+  UserX,
   Volume2,
   VolumeX,
   Wifi,
@@ -34,6 +34,7 @@ interface GameViewProps {
   clockMetrics: ClockSyncMetrics;
   isSolo: boolean;
   onTapItem: (roundIndex: number, itemId: string, matchItemId: string) => void;
+  onOpponentDisconnected?: (opponentUid: string) => void;
   onRematch: () => void;
   onLeave: () => void;
 }
@@ -45,6 +46,7 @@ export const GameView: React.FC<GameViewProps> = ({
   clockMetrics,
   isSolo,
   onTapItem,
+  onOpponentDisconnected,
   onRematch,
   onLeave,
 }) => {
@@ -52,14 +54,17 @@ export const GameView: React.FC<GameViewProps> = ({
   const [wrongItemId, setWrongItemId] = useState<string | null>(null);
   const [muted, setMuted] = useState(isSoundMuted());
   const [oppFlash, setOppFlash] = useState<'hit' | 'miss' | null>(null);
+  const [myMissFlash, setMyMissFlash] = useState(false);
 
   const lastRevealedRoundRef = useRef<number>(-1);
   const lastWonRoundRef = useRef<number>(-1);
   const lastOppAttemptSeqRef = useRef<number>(-1);
+  const lastWrongTapAtRef = useRef<number>(0);
   const victoryPlayedRef = useRef<boolean>(false);
 
   const roundIndex = room.currentRound ?? 0;
   const currentRound: RoundData | undefined = room.rounds?.[String(roundIndex)];
+  const targetScore = room.targetScore ?? 10;
 
   const me = room.players?.[profile.uid];
   const opponent = useMemo(() => {
@@ -76,10 +81,10 @@ export const GameView: React.FC<GameViewProps> = ({
       return;
     }
 
-    // Close curtain immediately when entering a new round
     setCurtainOpen(false);
     setWrongItemId(null);
     setOppFlash(null);
+    setMyMissFlash(false);
 
     let rafId = 0;
     const checkReveal = () => {
@@ -112,17 +117,29 @@ export const GameView: React.FC<GameViewProps> = ({
     }
   }, [currentRound?.winnerUid, currentRound?.roundIndex, profile.uid]);
 
-  // Real-time opponent attempt feedback (miss indicator)
+  // Real-time opponent wrong-tap feedback (opponent missed -> you get +1!)
   useEffect(() => {
     if (!oppAttempt) return;
     if (lastOppAttemptSeqRef.current === oppAttempt.seq) return;
     lastOppAttemptSeqRef.current = oppAttempt.seq;
     if (!oppAttempt.correct) {
+      playMatchSound(true);
       setOppFlash('miss');
-      const t = window.setTimeout(() => setOppFlash(null), 650);
+      const t = window.setTimeout(() => setOppFlash(null), 900);
       return () => clearTimeout(t);
     }
   }, [oppAttempt]);
+
+  // Detect opponent disconnect during active match -> end game automatically
+  useEffect(() => {
+    if (isSolo || room.status !== 'playing' || !opponent) return;
+    if (opponent.connected === false && onOpponentDisconnected) {
+      const timer = window.setTimeout(() => {
+        onOpponentDisconnected(opponent.uid);
+      }, 1500);
+      return () => clearTimeout(timer);
+    }
+  }, [isSolo, room.status, opponent?.connected, opponent?.uid, onOpponentDisconnected]);
 
   // Victory sound when match finishes
   useEffect(() => {
@@ -141,11 +158,20 @@ export const GameView: React.FC<GameViewProps> = ({
   };
 
   const handleSelectItem = (itemId: string) => {
-    if (!currentRound || currentRound.winnerUid || !curtainOpen) return;
+    if (!currentRound || currentRound.winnerUid || !curtainOpen || room.status !== 'playing') {
+      return;
+    }
     if (itemId !== currentRound.matchItemId) {
+      // Brief 420ms cooldown prevents accidental double-tap gifting +2 points
+      const now = Date.now();
+      if (now - lastWrongTapAtRef.current < 420) return;
+      lastWrongTapAtRef.current = now;
+
       playMissSound();
       setWrongItemId(itemId);
-      window.setTimeout(() => setWrongItemId(null), 320);
+      setMyMissFlash(true);
+      window.setTimeout(() => setWrongItemId(null), 380);
+      window.setTimeout(() => setMyMissFlash(false), 850);
     }
     onTapItem(currentRound.roundIndex, itemId, currentRound.matchItemId);
   };
@@ -158,36 +184,28 @@ export const GameView: React.FC<GameViewProps> = ({
   const myScore = me?.score ?? 0;
   const oppScore = opponent?.score ?? 0;
   const pingDisplay = isSolo
-    ? 'LOCAL'
+    ? '練習'
     : clockMetrics.oneWayPingMs > 0
       ? `${clockMetrics.oneWayPingMs}ms`
       : '...';
 
   const isHost = room.hostUid === profile.uid;
+  const opponentLeft = room.endedReason === 'opponent_left';
 
   return (
-    <div className="game-shell">
-      {/* TOP HALF: Opponent Screen + Large White Circle */}
-      <section className="arena-half arena-half-top">
-        <div className="player-strip player-strip-top">
-          <div className="player-pill">
-            <span className="player-role-tag opp">對手</span>
-            <strong className="player-name">
-              {opponent ? opponent.nickname : isSolo ? '極速練習模式' : '等待對手...'}
-            </strong>
-            {oppFlash === 'hit' && (
-              <span className="live-status-badge badge-hit">
-                <CheckCircle2 size={13} /> 選中！+1
-              </span>
-            )}
-            {oppFlash === 'miss' && (
-              <span className="live-status-badge badge-miss">
-                <XCircle size={13} /> 選錯
-              </span>
-            )}
+    <div className="game-shell-classic">
+      {/* TOP HALF — Vibrant Sky Blue + Massive White Circle */}
+      <section className="classic-half classic-half-top">
+        {oppFlash === 'hit' && (
+          <div className="floating-event-toast toast-top toast-hit">
+            <CheckCircle2 size={14} /> 對手選中！+1
           </div>
-          <div className="score-pill score-pill-opp">{oppScore}</div>
-        </div>
+        )}
+        {oppFlash === 'miss' && (
+          <div className="floating-event-toast toast-top toast-bonus">
+            <CheckCircle2 size={14} /> 對手答錯！你 +1
+          </div>
+        )}
 
         <div className="circle-stage">
           <CircleArena
@@ -205,45 +223,58 @@ export const GameView: React.FC<GameViewProps> = ({
         </div>
       </section>
 
-      {/* CENTER HUD BAR (between top & bottom halves — never at the bottom!) */}
-      <div className="center-hud">
-        <button
-          type="button"
-          className="hud-icon-btn"
-          onClick={onLeave}
-          aria-label="離開房間"
-        >
-          <LogOut size={15} />
-        </button>
-
-        <div className="hud-round-badge">
-          搶 <strong>{room.targetScore ?? 10}</strong> 分 · 第 {roundIndex + 1} 題
+      {/* CENTER DIVIDER LINE + SIDE FLOATING TABS (Score on left, EXIT on right — just like reference!) */}
+      <div className="classic-divider">
+        {/* Left floating score pill: Blue (opponent) · Red (me) */}
+        <div className="side-tab side-tab-left" title={`搶 ${targetScore} 分`}>
+          <span className="tab-score-opp">{oppScore}</span>
+          <span className="tab-score-dot">·</span>
+          <span className="tab-score-me">{myScore}</span>
         </div>
 
+        {/* Tiny centered ping & target pill */}
         <div
-          className={`hud-ping-badge ${
-            !isSolo && clockMetrics.oneWayPingMs > 0 && clockMetrics.oneWayPingMs <= 25
-              ? 'ping-ultra'
-              : ''
-          }`}
-          title={`Firebase 時鐘校正偏移: ${clockMetrics.serverOffsetMs}ms | RTT: ${clockMetrics.rttMs}ms`}
+          className="center-mini-chip"
+          title={`Firebase 時鐘偏移 ${clockMetrics.serverOffsetMs}ms | 搶 ${targetScore} 分`}
         >
-          <Wifi size={12} />
+          <Wifi size={11} />
           <span>{pingDisplay}</span>
+          <span className="mini-sep">·</span>
+          <span>搶{targetScore}</span>
+          <button
+            type="button"
+            className="mini-mute-btn"
+            onClick={handleToggleMute}
+            aria-label={muted ? '開啟音效' : '靜音'}
+          >
+            {muted ? <VolumeX size={12} /> : <Volume2 size={12} />}
+          </button>
         </div>
 
+        {/* Right floating EXIT tab */}
         <button
           type="button"
-          className="hud-icon-btn"
-          onClick={handleToggleMute}
-          aria-label={muted ? '開啟音效' : '靜音'}
+          className="side-tab side-tab-right"
+          onClick={onLeave}
+          aria-label="退出遊戲"
         >
-          {muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
+          EXIT
         </button>
       </div>
 
-      {/* BOTTOM HALF: Player Screen + Large White Circle + Bottom Safe-Guard Buffer */}
-      <section className="arena-half arena-half-bottom">
+      {/* BOTTOM HALF — Vibrant Coral Red + Massive White Circle + Bottom Safe-Guard */}
+      <section className="classic-half classic-half-bottom">
+        {myMissFlash && (
+          <div className="floating-event-toast toast-bottom toast-miss">
+            <XCircle size={14} /> 答錯！對手 +1
+          </div>
+        )}
+        {winnerIsMe === true && (
+          <div className="floating-event-toast toast-bottom toast-bonus">
+            <CheckCircle2 size={14} /> 命中！你 +1
+          </div>
+        )}
+
         <div className="circle-stage">
           <CircleArena
             placedItems={currentRound?.bottomItems ?? []}
@@ -259,19 +290,6 @@ export const GameView: React.FC<GameViewProps> = ({
           />
         </div>
 
-        <div className="player-strip player-strip-bottom">
-          <div className="player-pill">
-            <span className="player-role-tag me">我方</span>
-            <strong className="player-name">{me?.nickname ?? profile.nickname}</strong>
-            {winnerIsMe === true && (
-              <span className="live-status-badge badge-me-hit">
-                <CheckCircle2 size={13} /> 命中！+1
-              </span>
-            )}
-          </div>
-          <div className="score-pill score-pill-me">{myScore}</div>
-        </div>
-
         {/* Dedicated non-interactive safe-guard spacer so mobile browser toolbar is NEVER accidentally tapped */}
         <div className="bottom-toolbar-guard" aria-hidden="true" />
       </section>
@@ -280,17 +298,23 @@ export const GameView: React.FC<GameViewProps> = ({
       {room.status === 'finished' && (
         <div className="result-overlay">
           <div className="result-card">
-            <div className="result-trophy">
-              <Trophy size={42} />
+            <div className={`result-trophy ${opponentLeft ? 'result-trophy-left' : ''}`}>
+              {opponentLeft ? <UserX size={40} /> : <Trophy size={42} />}
             </div>
             <h2>
-              {isSolo
-                ? `搶 ${room.targetScore ?? 10} 分練習完成！`
-                : myScore > oppScore
-                  ? '你率先搶 10 獲勝！'
-                  : myScore < oppScore
-                    ? '對手先達 10 分！下次贏回來'
-                    : '平手！旗鼓相當'}
+              {opponentLeft
+                ? room.leftByUid === profile.uid
+                  ? '你已退出本局遊戲'
+                  : '對手已退出遊戲，本局結束！'
+                : isSolo
+                  ? myScore >= targetScore
+                    ? `搶 ${targetScore} 分過關！`
+                    : '失誤滿 10 分！再挑戰一次'
+                  : myScore > oppScore
+                    ? '你率先搶 10 獲勝！'
+                    : myScore < oppScore
+                      ? '對手先達 10 分！下次贏回來'
+                      : '平手！旗鼓相當'}
             </h2>
             <div className="result-scores">
               <div className="result-score-box me">
@@ -299,18 +323,18 @@ export const GameView: React.FC<GameViewProps> = ({
               </div>
               <span className="result-vs">VS</span>
               <div className="result-score-box opp">
-                <span>{opponent?.nickname ?? (isSolo ? '目標分數' : '對手')}</span>
-                <strong>{isSolo ? room.targetScore ?? 10 : oppScore}</strong>
+                <span>{opponent?.nickname ?? (isSolo ? '失誤分' : '對手')}</span>
+                <strong>{oppScore}</strong>
               </div>
             </div>
 
             <div className="result-actions">
-              {(isHost || isSolo) && (
+              {!opponentLeft && (isHost || isSolo) && (
                 <button type="button" className="btn-primary btn-full" onClick={onRematch}>
-                  <RotateCcw size={17} /> 再來一局（搶 {room.targetScore ?? 10} 分）
+                  <RotateCcw size={17} /> 再來一局（搶 {targetScore} 分）
                 </button>
               )}
-              {!isHost && !isSolo && (
+              {!opponentLeft && !isHost && !isSolo && (
                 <p className="hint-text">等待房主開始下一局，或返回大廳</p>
               )}
               <button type="button" className="btn-secondary btn-full" onClick={onLeave}>
