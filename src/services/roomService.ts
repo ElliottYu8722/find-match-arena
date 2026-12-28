@@ -138,6 +138,58 @@ export function subscribeRoom(
   });
 }
 
+/**
+ * Keeps the player's `connected` presence alive across mobile app-switches /
+ * backgrounding and Firebase WebSocket reconnects.
+ * - Whenever `.info/connected` becomes true (or the tab returns to foreground),
+ *   re-arms `onDisconnect` and restores `connected: true`.
+ * - Never calls `leaveRoom` on `pagehide` so swiping out and back never kicks
+ *   the player out of the room.
+ */
+export function bindRoomPresence(roomId: string, uid: string): () => void {
+  const playerRef = ref(db, `rooms/${roomId}/players/${uid}`);
+  const connectedFieldRef = ref(db, `rooms/${roomId}/players/${uid}/connected`);
+  const infoConnectedRef = ref(db, '.info/connected');
+
+  let disposed = false;
+
+  const markConnected = async () => {
+    if (disposed) return;
+    try {
+      await onDisconnect(connectedFieldRef).set(false);
+      if (disposed) return;
+      await update(playerRef, {
+        connected: true,
+        lastSeen: clockSync.getSyncedNow(),
+      });
+    } catch {
+      // Safe to ignore transient network errors during reconnect
+    }
+  };
+
+  const unsubInfo = onValue(infoConnectedRef, (snap) => {
+    if (snap.val() === true) {
+      void markConnected();
+    }
+  });
+
+  const handleVisibility = () => {
+    if (document.visibilityState === 'visible') {
+      void markConnected();
+    }
+  };
+  document.addEventListener('visibilitychange', handleVisibility);
+  window.addEventListener('focus', handleVisibility);
+
+  return () => {
+    disposed = true;
+    unsubInfo();
+    document.removeEventListener('visibilitychange', handleVisibility);
+    window.removeEventListener('focus', handleVisibility);
+    void onDisconnect(connectedFieldRef).cancel().catch(() => {});
+  };
+}
+
 export async function startMatch(
   roomId: string,
   pool: GameItem[],
@@ -162,6 +214,8 @@ export async function startMatch(
 
   for (const uid of Object.keys(room.players || {})) {
     updates[`players/${uid}/score`] = 0;
+    updates[`players/${uid}/connected`] = true;
+    updates[`players/${uid}/lastSeen`] = now;
   }
 
   await update(ref(db, `rooms/${roomId}`), updates);
@@ -215,6 +269,9 @@ export async function markOpponentDisconnected(
     if (!snap.exists()) return;
     const room = snap.val() as RoomState;
     if (room.status !== 'playing') return;
+    // Double-check live Firebase state in case the opponent just reconnected
+    const targetPlayer = room.players?.[disconnectedUid];
+    if (targetPlayer && targetPlayer.connected !== false) return;
     await update(roomRef, {
       status: 'finished',
       endedReason: 'opponent_left',

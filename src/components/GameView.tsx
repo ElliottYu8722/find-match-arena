@@ -130,16 +130,19 @@ export const GameView: React.FC<GameViewProps> = ({
     }
   }, [oppAttempt]);
 
-  // Detect opponent disconnect during active match -> end game automatically
+  // Detect prolonged opponent disconnect during active match (e.g. force-closed app).
+  // Allow a 15s grace window so brief mobile app-switches / swipes can reconnect seamlessly.
+  // Explicit EXIT button clicks still end the room immediately via leaveRoom().
+  const oppReconnecting =
+    !isSolo && room.status === 'playing' && opponent?.connected === false;
+
   useEffect(() => {
-    if (isSolo || room.status !== 'playing' || !opponent) return;
-    if (opponent.connected === false && onOpponentDisconnected) {
-      const timer = window.setTimeout(() => {
-        onOpponentDisconnected(opponent.uid);
-      }, 1500);
-      return () => clearTimeout(timer);
-    }
-  }, [isSolo, room.status, opponent?.connected, opponent?.uid, onOpponentDisconnected]);
+    if (!oppReconnecting || !opponent || !onOpponentDisconnected) return;
+    const timer = window.setTimeout(() => {
+      onOpponentDisconnected(opponent.uid);
+    }, 15000);
+    return () => clearTimeout(timer);
+  }, [oppReconnecting, opponent?.uid, onOpponentDisconnected]);
 
   // Victory sound when match finishes
   useEffect(() => {
@@ -196,12 +199,17 @@ export const GameView: React.FC<GameViewProps> = ({
     <div className="game-shell-classic">
       {/* TOP HALF — Vibrant Sky Blue + Massive White Circle */}
       <section className="classic-half classic-half-top">
-        {oppFlash === 'hit' && (
+        {oppReconnecting && (
+          <div className="floating-event-toast toast-top toast-warn">
+            <Wifi size={14} /> 對手暫時切出畫面，等待重連...
+          </div>
+        )}
+        {!oppReconnecting && oppFlash === 'hit' && (
           <div className="floating-event-toast toast-top toast-hit">
             <CheckCircle2 size={14} /> 對手選中！+1
           </div>
         )}
-        {oppFlash === 'miss' && (
+        {!oppReconnecting && oppFlash === 'miss' && (
           <div className="floating-event-toast toast-top toast-bonus">
             <CheckCircle2 size={14} /> 對手答錯！你 +1
           </div>

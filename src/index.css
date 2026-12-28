@@ -233,6 +233,11 @@ input {
   color: #fde047;
 }
 
+.toast-warn {
+  background: #d97706;
+  color: #ffffff;
+}
+
 /* LARGE WHITE CIRCULAR ARENA — maximizes disc diameter with bold dark outline like reference */
 .circle-stage {
   flex: 1 1 0;

@@ -34,6 +34,7 @@ import {
   syncFriendPresence,
 } from './services/profileStorage';
 import {
+  bindRoomPresence,
   createRoom,
   joinRoom,
   leaveRoom,
@@ -129,14 +130,12 @@ export function App() {
     });
   }, [activeRoomId]);
 
-  // Notify Firebase if player closes tab/browser mid-match
+  // Keep player presence synced on reconnect / returning from mobile background.
+  // Do NOT call leaveRoom on pagehide — swiping out to another app on iOS/Android
+  // fires pagehide and would falsely kick the player out of the room!
   useEffect(() => {
     if (!activeRoomId) return;
-    const handlePageHide = () => {
-      void leaveRoom(activeRoomId, profile.uid);
-    };
-    window.addEventListener('pagehide', handlePageHide);
-    return () => window.removeEventListener('pagehide', handlePageHide);
+    return bindRoomPresence(activeRoomId, profile.uid);
   }, [activeRoomId, profile.uid]);
 
   // Combine 30 built-in items + room/local custom items into active lookup map
