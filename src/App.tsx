@@ -48,6 +48,7 @@ import { generateRoundData, normalizeCode } from './utils/gameLogic';
 import { CustomItemStudio } from './components/CustomItemStudio';
 import { FriendsBackupModal } from './components/FriendsBackupModal';
 import { GameView } from './components/GameView';
+import { RoyalCrown } from './components/RoyalCrown';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -76,6 +77,7 @@ export function App() {
   const [busy, setBusy] = useState(false);
   const [copiedRoom, setCopiedRoom] = useState(false);
 
+  const [showWelcomeCard, setShowWelcomeCard] = useState(true);
   const [showStudio, setShowStudio] = useState(false);
   const [friendsModalTab, setFriendsModalTab] = useState<'friends' | 'backup' | null>(
     null
@@ -615,6 +617,27 @@ export function App() {
   // === MAIN LOBBY ===
   return (
     <div className="lobby-shell">
+      {showWelcomeCard && (
+        <div className="welcome-overlay" role="dialog" aria-modal="true" aria-labelledby="welcome-card-title">
+          <div className="welcome-card">
+            <div className="welcome-crown-wrap">
+              <RoyalCrown size="lg" className="crown-float" />
+            </div>
+            <h1 id="welcome-card-title" className="welcome-title">
+              誰是奶頭王
+            </h1>
+            <p className="welcome-sub">雙人即時極速對決 · 搶 10 分爭奪王冠！</p>
+            <button
+              type="button"
+              className="btn-primary btn-full btn-lg welcome-enter-btn"
+              onClick={() => setShowWelcomeCard(false)}
+            >
+              <Play size={18} /> 進入遊戲
+            </button>
+          </div>
+        </div>
+      )}
+
       {renderGlobalInviteToast()}
 
       <div className="lobby-card">

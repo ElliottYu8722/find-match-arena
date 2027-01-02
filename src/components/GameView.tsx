@@ -18,6 +18,7 @@ import type {
 } from '../types/game';
 import { clockSync } from '../services/clockSync';
 import { CircleArena } from './CircleArena';
+import { RoyalCrown } from './RoyalCrown';
 import {
   isSoundMuted,
   playCurtainRevealSound,
@@ -195,6 +196,25 @@ export const GameView: React.FC<GameViewProps> = ({
   const isHost = room.hostUid === profile.uid;
   const opponentLeft = room.endedReason === 'opponent_left';
 
+  const winnerNickname = useMemo(() => {
+    if (opponentLeft) return null;
+    if (isSolo) {
+      return myScore >= targetScore ? (me?.nickname ?? profile.nickname) : null;
+    }
+    if (myScore > oppScore) return me?.nickname ?? profile.nickname;
+    if (oppScore > myScore) return opponent?.nickname ?? '對手';
+    return null;
+  }, [
+    opponentLeft,
+    isSolo,
+    myScore,
+    oppScore,
+    targetScore,
+    me?.nickname,
+    opponent?.nickname,
+    profile.nickname,
+  ]);
+
   return (
     <div className="game-shell-classic">
       {/* TOP HALF — Vibrant Sky Blue + Massive White Circle */}
@@ -305,25 +325,42 @@ export const GameView: React.FC<GameViewProps> = ({
       {/* MATCH FINISHED OVERLAY */}
       {room.status === 'finished' && (
         <div className="result-overlay">
-          <div className="result-card">
-            <div className={`result-trophy ${opponentLeft ? 'result-trophy-left' : ''}`}>
-              {opponentLeft ? <UserX size={40} /> : <Trophy size={42} />}
-            </div>
-            <h2>
-              {opponentLeft
-                ? room.leftByUid === profile.uid
-                  ? '你已退出本局遊戲'
-                  : '對手已退出遊戲，本局結束！'
-                : isSolo
-                  ? myScore >= targetScore
-                    ? `搶 ${targetScore} 分過關！`
-                    : '失誤滿 10 分！再挑戰一次'
-                  : myScore > oppScore
-                    ? '你率先搶 10 獲勝！'
-                    : myScore < oppScore
-                      ? '對手先達 10 分！下次贏回來'
-                      : '平手！旗鼓相當'}
-            </h2>
+          <div className={`result-card ${winnerNickname ? 'result-card-king' : ''}`}>
+            {winnerNickname ? (
+              <div className="king-hero-halo">
+                <RoyalCrown size="lg" className="crown-float" />
+              </div>
+            ) : (
+              <div className={`result-trophy ${opponentLeft ? 'result-trophy-left' : ''}`}>
+                {opponentLeft ? <UserX size={40} /> : <Trophy size={42} />}
+              </div>
+            )}
+
+            {winnerNickname ? (
+              <div className="king-title-group">
+                <div className="king-winner-banner">
+                  <RoyalCrown size="sm" className="king-inline-crown" />
+                  <span>{winnerNickname}奶頭王！！</span>
+                </div>
+                <p className="king-subtitle">
+                  {isSolo
+                    ? `搶 ${targetScore} 分過關稱王！`
+                    : myScore > oppScore
+                      ? '你率先搶 10 分成功奪冠！'
+                      : '對手先達 10 分！下次奪回王冠'}
+                </p>
+              </div>
+            ) : (
+              <h2>
+                {opponentLeft
+                  ? room.leftByUid === profile.uid
+                    ? '你已退出本局遊戲'
+                    : '對手已退出遊戲，本局結束！'
+                  : isSolo
+                    ? '失誤滿 10 分！再挑戰一次'
+                    : '平手！旗鼓相當'}
+              </h2>
+            )}
             <div className="result-scores">
               <div className="result-score-box me">
                 <span>{me?.nickname ?? profile.nickname}</span>

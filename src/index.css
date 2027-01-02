@@ -1417,3 +1417,155 @@ input {
   flex-direction: column;
   gap: 8px;
 }
+
+/* ===========================
+   WELCOME CARD & ROYAL CROWN WINNER
+   =========================== */
+.welcome-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 260;
+  background: rgba(2, 6, 23, 0.84);
+  backdrop-filter: blur(10px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  box-sizing: border-box;
+}
+
+.welcome-card {
+  width: 100%;
+  max-width: 340px;
+  box-sizing: border-box;
+  background: radial-gradient(circle at 50% 0%, #1e293b 0%, #0f172a 75%);
+  border: 2px solid rgba(250, 204, 21, 0.65);
+  border-radius: 28px;
+  padding: 32px 24px 26px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.65),
+    0 0 42px rgba(250, 204, 21, 0.22);
+  animation: welcomePop 0.28s cubic-bezier(0.22, 1.35, 0.36, 1) forwards;
+}
+
+.welcome-crown-wrap,
+.king-hero-halo {
+  width: 112px;
+  height: 112px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(254, 240, 138, 0.32) 0%,
+    rgba(245, 158, 11, 0.14) 55%,
+    rgba(245, 158, 11, 0) 75%
+  );
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 8px 18px rgba(250, 204, 21, 0.45));
+}
+
+.welcome-title {
+  margin: 0;
+  font-size: 32px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  background: linear-gradient(180deg, #fef9c3 0%, #facc15 48%, #f59e0b 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 3px 10px rgba(245, 158, 11, 0.35));
+}
+
+.welcome-sub {
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: #cbd5e1;
+  line-height: 1.5;
+}
+
+.welcome-enter-btn {
+  box-sizing: border-box;
+  background: linear-gradient(135deg, #f59e0b 0%, #eab308 50%, #f97316 100%);
+  color: #0f172a;
+  font-weight: 900;
+  font-size: 16px;
+  letter-spacing: 0.05em;
+  box-shadow: 0 10px 26px rgba(245, 158, 11, 0.45);
+}
+
+.result-card-king {
+  border: 2px solid rgba(250, 204, 21, 0.72);
+  background: radial-gradient(circle at 50% 0%, #1e293b 0%, #0f172a 78%);
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.65),
+    0 0 46px rgba(250, 204, 21, 0.28);
+}
+
+.king-title-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.king-winner-banner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 16px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, rgba(250, 204, 21, 0.22) 0%, rgba(245, 158, 11, 0.12) 100%);
+  border: 1.5px solid rgba(250, 204, 21, 0.65);
+  font-size: 24px;
+  font-weight: 900;
+  color: #fef08a;
+  text-shadow: 0 2px 12px rgba(245, 158, 11, 0.55);
+  box-sizing: border-box;
+  max-width: 100%;
+}
+
+.king-inline-crown {
+  flex-shrink: 0;
+  filter: drop-shadow(0 2px 6px rgba(250, 204, 21, 0.55));
+}
+
+.king-subtitle {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #cbd5e1;
+}
+
+.crown-float {
+  animation: crownFloat 2.4s ease-in-out infinite;
+}
+
+@keyframes crownFloat {
+  0%,
+  100% {
+    transform: translateY(0px) rotate(-2deg);
+  }
+  50% {
+    transform: translateY(-6px) rotate(2deg);
+  }
+}
+
+@keyframes welcomePop {
+  0% {
+    transform: scale(0.86);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
